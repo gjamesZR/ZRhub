@@ -1,0 +1,878 @@
+-- CameraLockGUI LocalScript
+-- Made by jamesZR
+-- Place inside: StarterPlayerScripts
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local guiVisible = true
+local guiLocked = false
+local cameraLockEnabled = false
+local selectedMode = "closest"
+local selectedServerPlayer = nil
+local dragging = false
+local dragStart = nil
+local startPos = nil
+local playerButtons = {}
+
+-- Store the camera distance so we match what the player had before locking
+local CAMERA_DISTANCE = 12 -- studs behind player, adjust to taste
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CameraLockGUI"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.DisplayOrder = 10
+screenGui.Parent = LocalPlayer.PlayerGui
+
+-- CROSSHAIR
+local crosshairFrame = Instance.new("Frame")
+crosshairFrame.Size = UDim2.new(0, 30, 0, 30)
+crosshairFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+crosshairFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+crosshairFrame.BackgroundTransparency = 1
+crosshairFrame.ZIndex = 20
+crosshairFrame.Parent = screenGui
+
+local crossH = Instance.new("Frame")
+crossH.Size = UDim2.new(1, 0, 0, 2)
+crossH.AnchorPoint = Vector2.new(0.5, 0.5)
+crossH.Position = UDim2.new(0.5, 0, 0.5, 0)
+crossH.BackgroundColor3 = Color3.fromRGB(0, 220, 80)
+crossH.BorderSizePixel = 0
+crossH.ZIndex = 21
+crossH.Parent = crosshairFrame
+Instance.new("UICorner", crossH).CornerRadius = UDim.new(1, 0)
+
+local crossV = Instance.new("Frame")
+crossV.Size = UDim2.new(0, 2, 1, 0)
+crossV.AnchorPoint = Vector2.new(0.5, 0.5)
+crossV.Position = UDim2.new(0.5, 0, 0.5, 0)
+crossV.BackgroundColor3 = Color3.fromRGB(0, 220, 80)
+crossV.BorderSizePixel = 0
+crossV.ZIndex = 21
+crossV.Parent = crosshairFrame
+Instance.new("UICorner", crossV).CornerRadius = UDim.new(1, 0)
+
+-- TOGGLE BUTTON
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(0, 36, 0, 36)
+toggleBtn.Position = UDim2.new(0, 10, 0, 10)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Text = "☰"
+toggleBtn.TextColor3 = Color3.fromRGB(255, 210, 0)
+toggleBtn.TextSize = 20
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.ZIndex = 15
+toggleBtn.Parent = screenGui
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
+local tStroke = Instance.new("UIStroke")
+tStroke.Color = Color3.fromRGB(255, 210, 0)
+tStroke.Thickness = 2
+tStroke.Parent = toggleBtn
+
+-- MAIN FRAME
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 260, 0, 380)
+mainFrame.Position = UDim2.new(0, 10, 0, 55)
+mainFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 12)
+mainFrame.BorderSizePixel = 0
+mainFrame.ZIndex = 10
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 14)
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(255, 210, 0)
+mainStroke.Thickness = 2.5
+mainStroke.Parent = mainFrame
+
+-- HEADER
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 38)
+header.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+header.BorderSizePixel = 0
+header.ZIndex = 11
+header.Parent = mainFrame
+Instance.new("UICorner", header).CornerRadius = UDim.new(0, 14)
+local headerFill = Instance.new("Frame")
+headerFill.Size = UDim2.new(1, 0, 0, 14)
+headerFill.Position = UDim2.new(0, 0, 1, -14)
+headerFill.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+headerFill.BorderSizePixel = 0
+headerFill.ZIndex = 11
+headerFill.Parent = header
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -60, 1, 0)
+titleLabel.Position = UDim2.new(0, 12, 0, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "made by jamesZR"
+titleLabel.TextColor3 = Color3.fromRGB(255, 210, 0)
+titleLabel.TextSize = 13
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.ZIndex = 12
+titleLabel.Parent = header
+
+local lockBtn = Instance.new("TextButton")
+lockBtn.Size = UDim2.new(0, 28, 0, 28)
+lockBtn.AnchorPoint = Vector2.new(1, 0.5)
+lockBtn.Position = UDim2.new(1, -8, 0.5, 0)
+lockBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+lockBtn.BorderSizePixel = 0
+lockBtn.Text = "🔓"
+lockBtn.TextSize = 14
+lockBtn.Font = Enum.Font.GothamBold
+lockBtn.ZIndex = 13
+lockBtn.Parent = header
+Instance.new("UICorner", lockBtn).CornerRadius = UDim.new(0, 6)
+local lockBtnStroke = Instance.new("UIStroke")
+lockBtnStroke.Color = Color3.fromRGB(255, 210, 0)
+lockBtnStroke.Thickness = 1.5
+lockBtnStroke.Parent = lockBtn
+
+-- CONTENT SCROLL
+local contentFrame = Instance.new("ScrollingFrame")
+contentFrame.Size = UDim2.new(1, 0, 1, -38)
+contentFrame.Position = UDim2.new(0, 0, 0, 38)
+contentFrame.BackgroundTransparency = 1
+contentFrame.BorderSizePixel = 0
+contentFrame.ScrollBarThickness = 3
+contentFrame.ScrollBarImageColor3 = Color3.fromRGB(255, 210, 0)
+contentFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+contentFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+contentFrame.ZIndex = 11
+contentFrame.Parent = mainFrame
+local contentLayout = Instance.new("UIListLayout")
+contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
+contentLayout.Padding = UDim.new(0, 8)
+contentLayout.Parent = contentFrame
+local contentPadding = Instance.new("UIPadding")
+contentPadding.PaddingLeft = UDim.new(0, 10)
+contentPadding.PaddingRight = UDim.new(0, 10)
+contentPadding.PaddingTop = UDim.new(0, 10)
+contentPadding.PaddingBottom = UDim.new(0, 10)
+contentPadding.Parent = contentFrame
+
+-- HELPERS
+local function makeSectionLabel(text, order)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 0, 18)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = text
+    lbl.TextColor3 = Color3.fromRGB(160, 160, 160)
+    lbl.TextSize = 11
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.LayoutOrder = order
+    lbl.ZIndex = 12
+    lbl.Parent = contentFrame
+    return lbl
+end
+
+local function makeButton(text, order, active)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 40)
+    btn.BackgroundColor3 = active and Color3.fromRGB(40, 35, 0) or Color3.fromRGB(22, 22, 22)
+    btn.BorderSizePixel = 0
+    btn.Text = text
+    btn.TextColor3 = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(200, 200, 200)
+    btn.TextSize = 14
+    btn.Font = Enum.Font.GothamBold
+    btn.LayoutOrder = order
+    btn.ZIndex = 12
+    btn.Parent = contentFrame
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
+    local s = Instance.new("UIStroke")
+    s.Color = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(60, 60, 60)
+    s.Thickness = 1.5
+    s.Parent = btn
+    return btn, s
+end
+
+local function setButtonActive(btn, stroke, active)
+    TweenService:Create(btn, TweenInfo.new(0.15), {
+        BackgroundColor3 = active and Color3.fromRGB(40, 35, 0) or Color3.fromRGB(22, 22, 22),
+        TextColor3 = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(200, 200, 200),
+    }):Play()
+    stroke.Color = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(60, 60, 60)
+end
+
+-- BUTTONS
+makeSectionLabel("CAMERA LOCK", 1)
+local lockToggleBtn, lockToggleStroke = makeButton("● LOCK: OFF", 2, false)
+makeSectionLabel("TARGET MODE", 3)
+local closestBtn, closestStroke = makeButton("◎  Closest Player", 4, true)
+local serverBtn, serverStroke = makeButton("◉  Choose from Server", 5, false)
+
+-- PLAYER LIST
+local playerListContainer = Instance.new("Frame")
+playerListContainer.Size = UDim2.new(1, 0, 0, 0)
+playerListContainer.BackgroundTransparency = 1
+playerListContainer.BorderSizePixel = 0
+playerListContainer.ClipsDescendants = true
+playerListContainer.LayoutOrder = 6
+playerListContainer.ZIndex = 12
+playerListContainer.Visible = false
+playerListContainer.Parent = contentFrame
+local playerListLayout = Instance.new("UIListLayout")
+playerListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+playerListLayout.Padding = UDim.new(0, 5)
+playerListLayout.Parent = playerListContainer
+
+local function buildPlayerList()
+    for _, v in ipairs(playerListContainer:GetChildren()) do
+        if v:IsA("TextButton") then v:Destroy() end
+    end
+    playerButtons = {}
+    local order = 0
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then
+            local pb = Instance.new("TextButton")
+            pb.Size = UDim2.new(1, 0, 0, 36)
+            pb.BackgroundColor3 = (selectedServerPlayer == p) and Color3.fromRGB(40, 35, 0) or Color3.fromRGB(22, 22, 22)
+            pb.BorderSizePixel = 0
+            pb.Text = "👤  " .. p.Name
+            pb.TextColor3 = (selectedServerPlayer == p) and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(200, 200, 200)
+            pb.TextSize = 13
+            pb.Font = Enum.Font.Gotham
+            pb.LayoutOrder = order
+            pb.ZIndex = 13
+            pb.Parent = playerListContainer
+            Instance.new("UICorner", pb).CornerRadius = UDim.new(0, 8)
+            local ps = Instance.new("UIStroke")
+            ps.Color = (selectedServerPlayer == p) and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(50, 50, 50)
+            ps.Thickness = 1.5
+            ps.Parent = pb
+            playerButtons[p] = {pb, ps}
+            pb.MouseButton1Click:Connect(function()
+                selectedServerPlayer = p
+                for pl, pair in pairs(playerButtons) do
+                    local active = (pl == p)
+                    TweenService:Create(pair[1], TweenInfo.new(0.12), {
+                        BackgroundColor3 = active and Color3.fromRGB(40, 35, 0) or Color3.fromRGB(22, 22, 22),
+                        TextColor3 = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(200, 200, 200),
+                    }):Play()
+                    pair[2].Color = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(50, 50, 50)
+                end
+            end)
+            order += 1
+        end
+    end
+    playerListContainer.Size = UDim2.new(1, 0, 0, math.max(order, 0) * 41)
+end
+
+local function showPlayerList(show)
+    playerListContainer.Visible = show
+    if show then
+        buildPlayerList()
+        playerListContainer.Size = UDim2.new(1, 0, 0, 0)
+        local count = #Players:GetPlayers() - 1
+        TweenService:Create(playerListContainer, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
+            Size = UDim2.new(1, 0, 0, math.max(count, 0) * 41)
+        }):Play()
+    end
+end
+
+-- BUTTON EVENTS
+closestBtn.MouseButton1Click:Connect(function()
+    selectedMode = "closest"
+    selectedServerPlayer = nil
+    setButtonActive(closestBtn, closestStroke, true)
+    setButtonActive(serverBtn, serverStroke, false)
+    showPlayerList(false)
+end)
+
+serverBtn.MouseButton1Click:Connect(function()
+    selectedMode = "server"
+    setButtonActive(serverBtn, serverStroke, true)
+    setButtonActive(closestBtn, closestStroke, false)
+    showPlayerList(true)
+end)
+
+lockToggleBtn.MouseButton1Click:Connect(function()
+    cameraLockEnabled = not cameraLockEnabled
+    if cameraLockEnabled then
+        lockToggleBtn.Text = "● LOCK: ON"
+        setButtonActive(lockToggleBtn, lockToggleStroke, true)
+        -- Snapshot current zoom distance when player enables lock
+        local char = LocalPlayer.Character
+        if char then
+            local root = char:FindFirstChild("HumanoidRootPart")
+            if root then
+                local dist = (Camera.CFrame.Position - root.Position).Magnitude
+                if dist > 2 and dist < 50 then
+                    CAMERA_DISTANCE = dist
+                end
+            end
+        end
+    else
+        lockToggleBtn.Text = "● LOCK: OFF"
+        setButtonActive(lockToggleBtn, lockToggleStroke, false)
+        Camera.CameraType = Enum.CameraType.Custom
+    end
+end)
+
+toggleBtn.MouseButton1Click:Connect(function()
+    guiVisible = not guiVisible
+    mainFrame.Visible = guiVisible
+    toggleBtn.Text = guiVisible and "☰" or "◧"
+end)
+
+lockBtn.MouseButton1Click:Connect(function()
+    guiLocked = not guiLocked
+    lockBtn.Text = guiLocked and "🔒" or "🔓"
+    lockBtnStroke.Color = guiLocked and Color3.fromRGB(255, 80, 80) or Color3.fromRGB(255, 210, 0)
+end)
+
+-- DRAGGING
+header.InputBegan:Connect(function(input)
+    if guiLocked then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+    end
+end)
+
+header.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and not guiLocked then
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = input.Position - dragStart
+            mainFrame.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
+        end
+    end
+end)
+
+-- CLOSEST PLAYER
+local function getClosestPlayer()
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+    local closest, closestDist = nil, math.huge
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local pr = p.Character:FindFirstChild("HumanoidRootPart")
+            if pr then
+                local d = (pr.Position - root.Position).Magnitude
+                if d < closestDist then
+                    closestDist = d
+                    closest = p
+                end
+            end
+        end
+    end
+    return closest
+end
+
+-- CAMERA LOCK LOOP
+RunService.RenderStepped:Connect(function()
+    if not cameraLockEnabled then return end
+
+    local char = LocalPlayer.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    local target = nil
+    if selectedMode == "closest" then
+        target = getClosestPlayer()
+    elseif selectedMode == "server" and selectedServerPlayer then
+        target = selectedServerPlayer
+    end
+
+    if target and target.Character then
+        local targetRoot = target.Character:FindFirstChild("HumanoidRootPart")
+            or target.Character:FindFirstChild("Torso")
+        if targetRoot then
+            Camera.CameraType = Enum.CameraType.Scriptable
+
+            -- Direction from player toward target
+            local playerPos = root.Position + Vector3.new(0, 2, 0)
+            local targetPos = targetRoot.Position + Vector3.new(0, 1, 0)
+            local direction = (targetPos - playerPos).Unit
+
+            -- Place camera behind the player at CAMERA_DISTANCE,
+            -- but facing toward the target
+            local camPos = playerPos - direction * CAMERA_DISTANCE + Vector3.new(0, 2, 0)
+
+            Camera.CFrame = CFrame.new(camPos, targetPos)
+        end
+    else
+        Camera.CameraType = Enum.CameraType.Custom
+    end
+end)
+
+-- REFRESH LIST ON PLAYER JOIN/LEAVE
+Players.PlayerAdded:Connect(function()
+    if selectedMode == "server" and playerListContainer.Visible then
+        buildPlayerList()
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(p)
+    if selectedServerPlayer == p then selectedServerPlayer = nil end
+    if selectedMode == "server" and playerListContainer.Visible then
+        buildPlayerList()
+    end
+end)
+
+print("[CameraLockGUI] Loaded — made by jamesZR")
+-- CameraLockGUI LocalScript
+-- Made by jamesZR
+-- Place inside: StarterPlayerScripts
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local guiVisible = true
+local guiLocked = false
+local cameraLockEnabled = false
+local selectedMode = "closest"
+local selectedServerPlayer = nil
+local dragging = false
+local dragStart = nil
+local startPos = nil
+local playerButtons = {}
+
+-- Store the camera distance so we match what the player had before locking
+local CAMERA_DISTANCE = 12 -- studs behind player, adjust to taste
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CameraLockGUI"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.DisplayOrder = 10
+screenGui.Parent = LocalPlayer.PlayerGui
+
+-- CROSSHAIR
+local crosshairFrame = Instance.new("Frame")
+crosshairFrame.Size = UDim2.new(0, 30, 0, 30)
+crosshairFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+crosshairFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+crosshairFrame.BackgroundTransparency = 1
+crosshairFrame.ZIndex = 20
+crosshairFrame.Parent = screenGui
+
+local crossH = Instance.new("Frame")
+crossH.Size = UDim2.new(1, 0, 0, 2)
+crossH.AnchorPoint = Vector2.new(0.5, 0.5)
+crossH.Position = UDim2.new(0.5, 0, 0.5, 0)
+crossH.BackgroundColor3 = Color3.fromRGB(0, 220, 80)
+crossH.BorderSizePixel = 0
+crossH.ZIndex = 21
+crossH.Parent = crosshairFrame
+Instance.new("UICorner", crossH).CornerRadius = UDim.new(1, 0)
+
+local crossV = Instance.new("Frame")
+crossV.Size = UDim2.new(0, 2, 1, 0)
+crossV.AnchorPoint = Vector2.new(0.5, 0.5)
+crossV.Position = UDim2.new(0.5, 0, 0.5, 0)
+crossV.BackgroundColor3 = Color3.fromRGB(0, 220, 80)
+crossV.BorderSizePixel = 0
+crossV.ZIndex = 21
+crossV.Parent = crosshairFrame
+Instance.new("UICorner", crossV).CornerRadius = UDim.new(1, 0)
+
+-- TOGGLE BUTTON
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(0, 36, 0, 36)
+toggleBtn.Position = UDim2.new(0, 10, 0, 10)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Text = "☰"
+toggleBtn.TextColor3 = Color3.fromRGB(255, 210, 0)
+toggleBtn.TextSize = 20
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.ZIndex = 15
+toggleBtn.Parent = screenGui
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
+local tStroke = Instance.new("UIStroke")
+tStroke.Color = Color3.fromRGB(255, 210, 0)
+tStroke.Thickness = 2
+tStroke.Parent = toggleBtn
+
+-- MAIN FRAME
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 260, 0, 380)
+mainFrame.Position = UDim2.new(0, 10, 0, 55)
+mainFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 12)
+mainFrame.BorderSizePixel = 0
+mainFrame.ZIndex = 10
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 14)
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(255, 210, 0)
+mainStroke.Thickness = 2.5
+mainStroke.Parent = mainFrame
+
+-- HEADER
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 38)
+header.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+header.BorderSizePixel = 0
+header.ZIndex = 11
+header.Parent = mainFrame
+Instance.new("UICorner", header).CornerRadius = UDim.new(0, 14)
+local headerFill = Instance.new("Frame")
+headerFill.Size = UDim2.new(1, 0, 0, 14)
+headerFill.Position = UDim2.new(0, 0, 1, -14)
+headerFill.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+headerFill.BorderSizePixel = 0
+headerFill.ZIndex = 11
+headerFill.Parent = header
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -60, 1, 0)
+titleLabel.Position = UDim2.new(0, 12, 0, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "made by jamesZR"
+titleLabel.TextColor3 = Color3.fromRGB(255, 210, 0)
+titleLabel.TextSize = 13
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.ZIndex = 12
+titleLabel.Parent = header
+
+local lockBtn = Instance.new("TextButton")
+lockBtn.Size = UDim2.new(0, 28, 0, 28)
+lockBtn.AnchorPoint = Vector2.new(1, 0.5)
+lockBtn.Position = UDim2.new(1, -8, 0.5, 0)
+lockBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+lockBtn.BorderSizePixel = 0
+lockBtn.Text = "🔓"
+lockBtn.TextSize = 14
+lockBtn.Font = Enum.Font.GothamBold
+lockBtn.ZIndex = 13
+lockBtn.Parent = header
+Instance.new("UICorner", lockBtn).CornerRadius = UDim.new(0, 6)
+local lockBtnStroke = Instance.new("UIStroke")
+lockBtnStroke.Color = Color3.fromRGB(255, 210, 0)
+lockBtnStroke.Thickness = 1.5
+lockBtnStroke.Parent = lockBtn
+
+-- CONTENT SCROLL
+local contentFrame = Instance.new("ScrollingFrame")
+contentFrame.Size = UDim2.new(1, 0, 1, -38)
+contentFrame.Position = UDim2.new(0, 0, 0, 38)
+contentFrame.BackgroundTransparency = 1
+contentFrame.BorderSizePixel = 0
+contentFrame.ScrollBarThickness = 3
+contentFrame.ScrollBarImageColor3 = Color3.fromRGB(255, 210, 0)
+contentFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+contentFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+contentFrame.ZIndex = 11
+contentFrame.Parent = mainFrame
+local contentLayout = Instance.new("UIListLayout")
+contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
+contentLayout.Padding = UDim.new(0, 8)
+contentLayout.Parent = contentFrame
+local contentPadding = Instance.new("UIPadding")
+contentPadding.PaddingLeft = UDim.new(0, 10)
+contentPadding.PaddingRight = UDim.new(0, 10)
+contentPadding.PaddingTop = UDim.new(0, 10)
+contentPadding.PaddingBottom = UDim.new(0, 10)
+contentPadding.Parent = contentFrame
+
+-- HELPERS
+local function makeSectionLabel(text, order)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 0, 18)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = text
+    lbl.TextColor3 = Color3.fromRGB(160, 160, 160)
+    lbl.TextSize = 11
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.LayoutOrder = order
+    lbl.ZIndex = 12
+    lbl.Parent = contentFrame
+    return lbl
+end
+
+local function makeButton(text, order, active)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 40)
+    btn.BackgroundColor3 = active and Color3.fromRGB(40, 35, 0) or Color3.fromRGB(22, 22, 22)
+    btn.BorderSizePixel = 0
+    btn.Text = text
+    btn.TextColor3 = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(200, 200, 200)
+    btn.TextSize = 14
+    btn.Font = Enum.Font.GothamBold
+    btn.LayoutOrder = order
+    btn.ZIndex = 12
+    btn.Parent = contentFrame
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
+    local s = Instance.new("UIStroke")
+    s.Color = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(60, 60, 60)
+    s.Thickness = 1.5
+    s.Parent = btn
+    return btn, s
+end
+
+local function setButtonActive(btn, stroke, active)
+    TweenService:Create(btn, TweenInfo.new(0.15), {
+        BackgroundColor3 = active and Color3.fromRGB(40, 35, 0) or Color3.fromRGB(22, 22, 22),
+        TextColor3 = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(200, 200, 200),
+    }):Play()
+    stroke.Color = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(60, 60, 60)
+end
+
+-- BUTTONS
+makeSectionLabel("CAMERA LOCK", 1)
+local lockToggleBtn, lockToggleStroke = makeButton("● LOCK: OFF", 2, false)
+makeSectionLabel("TARGET MODE", 3)
+local closestBtn, closestStroke = makeButton("◎  Closest Player", 4, true)
+local serverBtn, serverStroke = makeButton("◉  Choose from Server", 5, false)
+
+-- PLAYER LIST
+local playerListContainer = Instance.new("Frame")
+playerListContainer.Size = UDim2.new(1, 0, 0, 0)
+playerListContainer.BackgroundTransparency = 1
+playerListContainer.BorderSizePixel = 0
+playerListContainer.ClipsDescendants = true
+playerListContainer.LayoutOrder = 6
+playerListContainer.ZIndex = 12
+playerListContainer.Visible = false
+playerListContainer.Parent = contentFrame
+local playerListLayout = Instance.new("UIListLayout")
+playerListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+playerListLayout.Padding = UDim.new(0, 5)
+playerListLayout.Parent = playerListContainer
+
+local function buildPlayerList()
+    for _, v in ipairs(playerListContainer:GetChildren()) do
+        if v:IsA("TextButton") then v:Destroy() end
+    end
+    playerButtons = {}
+    local order = 0
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then
+            local pb = Instance.new("TextButton")
+            pb.Size = UDim2.new(1, 0, 0, 36)
+            pb.BackgroundColor3 = (selectedServerPlayer == p) and Color3.fromRGB(40, 35, 0) or Color3.fromRGB(22, 22, 22)
+            pb.BorderSizePixel = 0
+            pb.Text = "👤  " .. p.Name
+            pb.TextColor3 = (selectedServerPlayer == p) and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(200, 200, 200)
+            pb.TextSize = 13
+            pb.Font = Enum.Font.Gotham
+            pb.LayoutOrder = order
+            pb.ZIndex = 13
+            pb.Parent = playerListContainer
+            Instance.new("UICorner", pb).CornerRadius = UDim.new(0, 8)
+            local ps = Instance.new("UIStroke")
+            ps.Color = (selectedServerPlayer == p) and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(50, 50, 50)
+            ps.Thickness = 1.5
+            ps.Parent = pb
+            playerButtons[p] = {pb, ps}
+            pb.MouseButton1Click:Connect(function()
+                selectedServerPlayer = p
+                for pl, pair in pairs(playerButtons) do
+                    local active = (pl == p)
+                    TweenService:Create(pair[1], TweenInfo.new(0.12), {
+                        BackgroundColor3 = active and Color3.fromRGB(40, 35, 0) or Color3.fromRGB(22, 22, 22),
+                        TextColor3 = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(200, 200, 200),
+                    }):Play()
+                    pair[2].Color = active and Color3.fromRGB(255, 210, 0) or Color3.fromRGB(50, 50, 50)
+                end
+            end)
+            order += 1
+        end
+    end
+    playerListContainer.Size = UDim2.new(1, 0, 0, math.max(order, 0) * 41)
+end
+
+local function showPlayerList(show)
+    playerListContainer.Visible = show
+    if show then
+        buildPlayerList()
+        playerListContainer.Size = UDim2.new(1, 0, 0, 0)
+        local count = #Players:GetPlayers() - 1
+        TweenService:Create(playerListContainer, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
+            Size = UDim2.new(1, 0, 0, math.max(count, 0) * 41)
+        }):Play()
+    end
+end
+
+-- BUTTON EVENTS
+closestBtn.MouseButton1Click:Connect(function()
+    selectedMode = "closest"
+    selectedServerPlayer = nil
+    setButtonActive(closestBtn, closestStroke, true)
+    setButtonActive(serverBtn, serverStroke, false)
+    showPlayerList(false)
+end)
+
+serverBtn.MouseButton1Click:Connect(function()
+    selectedMode = "server"
+    setButtonActive(serverBtn, serverStroke, true)
+    setButtonActive(closestBtn, closestStroke, false)
+    showPlayerList(true)
+end)
+
+lockToggleBtn.MouseButton1Click:Connect(function()
+    cameraLockEnabled = not cameraLockEnabled
+    if cameraLockEnabled then
+        lockToggleBtn.Text = "● LOCK: ON"
+        setButtonActive(lockToggleBtn, lockToggleStroke, true)
+        -- Snapshot current zoom distance when player enables lock
+        local char = LocalPlayer.Character
+        if char then
+            local root = char:FindFirstChild("HumanoidRootPart")
+            if root then
+                local dist = (Camera.CFrame.Position - root.Position).Magnitude
+                if dist > 2 and dist < 50 then
+                    CAMERA_DISTANCE = dist
+                end
+            end
+        end
+    else
+        lockToggleBtn.Text = "● LOCK: OFF"
+        setButtonActive(lockToggleBtn, lockToggleStroke, false)
+        Camera.CameraType = Enum.CameraType.Custom
+    end
+end)
+
+toggleBtn.MouseButton1Click:Connect(function()
+    guiVisible = not guiVisible
+    mainFrame.Visible = guiVisible
+    toggleBtn.Text = guiVisible and "☰" or "◧"
+end)
+
+lockBtn.MouseButton1Click:Connect(function()
+    guiLocked = not guiLocked
+    lockBtn.Text = guiLocked and "🔒" or "🔓"
+    lockBtnStroke.Color = guiLocked and Color3.fromRGB(255, 80, 80) or Color3.fromRGB(255, 210, 0)
+end)
+
+-- DRAGGING
+header.InputBegan:Connect(function(input)
+    if guiLocked then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+    end
+end)
+
+header.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and not guiLocked then
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = input.Position - dragStart
+            mainFrame.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
+        end
+    end
+end)
+
+-- CLOSEST PLAYER
+local function getClosestPlayer()
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+    local closest, closestDist = nil, math.huge
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local pr = p.Character:FindFirstChild("HumanoidRootPart")
+            if pr then
+                local d = (pr.Position - root.Position).Magnitude
+                if d < closestDist then
+                    closestDist = d
+                    closest = p
+                end
+            end
+        end
+    end
+    return closest
+end
+
+-- CAMERA LOCK LOOP
+RunService.RenderStepped:Connect(function()
+    if not cameraLockEnabled then return end
+
+    local char = LocalPlayer.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    local target = nil
+    if selectedMode == "closest" then
+        target = getClosestPlayer()
+    elseif selectedMode == "server" and selectedServerPlayer then
+        target = selectedServerPlayer
+    end
+
+    if target and target.Character then
+        local targetRoot = target.Character:FindFirstChild("HumanoidRootPart")
+            or target.Character:FindFirstChild("Torso")
+        if targetRoot then
+            Camera.CameraType = Enum.CameraType.Scriptable
+
+            -- Direction from player toward target
+            local playerPos = root.Position + Vector3.new(0, 2, 0)
+            local targetPos = targetRoot.Position + Vector3.new(0, 1, 0)
+            local direction = (targetPos - playerPos).Unit
+
+            -- Place camera behind the player at CAMERA_DISTANCE,
+            -- but facing toward the target
+            local camPos = playerPos - direction * CAMERA_DISTANCE + Vector3.new(0, 2, 0)
+
+            Camera.CFrame = CFrame.new(camPos, targetPos)
+        end
+    else
+        Camera.CameraType = Enum.CameraType.Custom
+    end
+end)
+
+-- REFRESH LIST ON PLAYER JOIN/LEAVE
+Players.PlayerAdded:Connect(function()
+    if selectedMode == "server" and playerListContainer.Visible then
+        buildPlayerList()
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(p)
+    if selectedServerPlayer == p then selectedServerPlayer = nil end
+    if selectedMode == "server" and playerListContainer.Visible then
+        buildPlayerList()
+    end
+end)
+
+print("[CameraLockGUI] Loaded — made by jamesZR")
